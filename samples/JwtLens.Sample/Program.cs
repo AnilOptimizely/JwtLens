@@ -1,16 +1,16 @@
 using JwtLens.Extensions;
-using JwtLens.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddJwtLens();
+// JwtLens is active only in Development unless AllowedEnvironments says otherwise.
+builder.Services.AddJwtLens(builder.Environment);
+builder.Services.AddHttpClient("outbound").AddJwtLensHandler();
 
 var app = builder.Build();
 
 app.UseJwtLens();
 
-app.MapGet("/", () => "JwtLens sample. Call /api/ping with an 'Authorization: Bearer <jwt>' header, then GET /jwtlens/events.");
+app.MapGet("/", () => "JwtLens sample. Call /api/ping with an 'Authorization: Bearer <jwt>' header, then GET /_jwtlens/api/tokens.");
 app.MapGet("/api/ping", () => Results.Ok(new { message = "pong" }));
-app.MapGet("/jwtlens/events", (IJwtEventStore store) => Results.Ok(store.GetAll()));
 
 app.Run();

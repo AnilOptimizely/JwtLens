@@ -14,19 +14,25 @@ public sealed class CapturedJwt
     /// <summary>Direction of the request (inbound or outbound).</summary>
     public required TokenDirection Direction { get; init; }
 
-    /// <summary>The request URI associated with this token.</summary>
+    /// <summary>The request URI associated with this token. Sensitive query values and user info are redacted.</summary>
     public string? RequestUri { get; init; }
 
     /// <summary>The HTTP method of the associated request.</summary>
     public string? HttpMethod { get; init; }
 
-    /// <summary>The raw JWT string (may be truncated for storage).</summary>
-    public string? RawToken { get; init; }
+    /// <summary>
+    /// SHA-256 hash of the signature segment, for correlating the same token across events.
+    /// The raw token and its signature are never stored. Null when the token is unsigned.
+    /// </summary>
+    public string? SignatureHash { get; init; }
 
     /// <summary>Decoded JWT header claims.</summary>
     public Dictionary<string, string> Header { get; init; } = new();
 
-    /// <summary>Decoded JWT payload claims (sensitive values may be redacted).</summary>
+    /// <summary>
+    /// Decoded JWT payload claims. Sensitive values are redacted and <c>sub</c> is replaced with
+    /// the same one-way hash as <see cref="Subject"/>.
+    /// </summary>
     public Dictionary<string, string> Payload { get; init; } = new();
 
     /// <summary>Whether the token has a signature segment.</summary>
@@ -35,7 +41,10 @@ public sealed class CapturedJwt
     /// <summary>The algorithm specified in the header.</summary>
     public string? Algorithm { get; init; }
 
-    /// <summary>The subject claim value (used for claim diff tracking).</summary>
+    /// <summary>
+    /// One-way hash of the <c>sub</c> claim (keyed per process), used for claim diff tracking.
+    /// Equal subjects produce equal hashes until the app restarts.
+    /// </summary>
     public string? Subject { get; init; }
 
     /// <summary>Token expiration time, if present.</summary>
@@ -64,4 +73,10 @@ public sealed class CapturedJwt
 
     /// <summary>Error message if decoding failed.</summary>
     public string? DecodeError { get; init; }
+
+    /// <summary>
+    /// Why <c>JwtBearer</c> authentication rejected this token, or null if it was not rejected
+    /// (or rejection explanations are disabled).
+    /// </summary>
+    public JwtRejection? Rejection { get; internal set; }
 }
