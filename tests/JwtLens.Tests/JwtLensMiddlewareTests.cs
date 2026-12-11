@@ -16,6 +16,7 @@ public sealed class JwtLensMiddlewareTests
     public async Task Middleware_CapturesInboundBearerToken()
     {
         using var host = await new HostBuilder()
+            .UseEnvironment("Development")
             .ConfigureWebHost(webBuilder =>
             {
                 webBuilder.UseTestServer();
@@ -58,6 +59,7 @@ public sealed class JwtLensMiddlewareTests
     public async Task Middleware_NoToken_DoesNotCapture()
     {
         using var host = await new HostBuilder()
+            .UseEnvironment("Development")
             .ConfigureWebHost(webBuilder =>
             {
                 webBuilder.UseTestServer();
@@ -89,6 +91,7 @@ public sealed class JwtLensMiddlewareTests
     public async Task Middleware_WhenDisabled_DoesNotCapture()
     {
         using var host = await new HostBuilder()
+            .UseEnvironment("Development")
             .ConfigureWebHost(webBuilder =>
             {
                 webBuilder.UseTestServer();
@@ -124,6 +127,7 @@ public sealed class JwtLensMiddlewareTests
     public async Task Middleware_CapturesRequestUri()
     {
         using var host = await new HostBuilder()
+            .UseEnvironment("Development")
             .ConfigureWebHost(webBuilder =>
             {
                 webBuilder.UseTestServer();
