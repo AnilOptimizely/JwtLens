@@ -8,6 +8,7 @@ Safe defaults release. This release contains **breaking changes**; read the migr
 
 ### Breaking changes
 
+- **Targets .NET 10 and .NET 11.** JwtLens now targets `net10.0` and `net11.0`. Support for `net8.0` and `net9.0` was dropped because both reached end of support on 2026-11-10. Apps on those frameworks should stay on JwtLens 0.2.x.
 - **Development only by default.** An empty `AllowedEnvironments` now means `Development` only (via `EnvironmentGuard.DefaultAllowedEnvironments`).
   - `AddJwtLens(environment, ...)` registers nothing in any other environment.
   - The parameterless `AddJwtLens()` registers services but stays inert at runtime: it reads `IHostEnvironment`, or `DOTNET_ENVIRONMENT`/`ASPNETCORE_ENVIRONMENT`, and defaults to Production. `UseJwtLens()` then adds no middleware.

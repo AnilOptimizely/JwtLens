@@ -99,10 +99,11 @@ dotnet build
 dotnet test
 ```
 
-The SDK is pinned in `global.json`. Tests run on net9.0 and net10.0, so install those runtimes as well.
+The SDK is pinned to the .NET 11 band in `global.json`. Tests run on net10.0 and net11.0, so install the .NET 10 runtime as well.
 
 ## Dependencies and compatibility
 
+- JwtLens targets net10.0 and net11.0. From 0.3.0, net8.0 and net9.0 are no longer supported (both reached end of support on 2026-11-10); stay on JwtLens 0.2.x for those frameworks.
 - JwtLens depends on the shared [`HttpLens.Abstractions`](https://www.nuget.org/packages/HttpLens.Abstractions) package (namespace `Lens.Abstractions`), which lives in the [HttpLens repository](https://github.com/AnilOptimizely/HttpLens/tree/main/src/Lens.Abstractions).
 - HttpLens owns the compatibility suite that verifies HttpLens and JwtLens work together in one app.
 - Family-wide conventions (naming, versioning, shared contracts) are documented in the HttpLens repository: [architecture](https://github.com/AnilOptimizely/HttpLens/blob/main/docs/lens-family-architecture.md) and [package IDs](https://github.com/AnilOptimizely/HttpLens/blob/main/docs/package-id-decisions.md).
