@@ -1,13 +1,9 @@
 using Xunit;
 using System.Net;
 using System.Net.Http.Headers;
-using JwtLens.Analysis;
 using JwtLens.Configuration;
 using JwtLens.Interceptors;
 using JwtLens.Storage;
-using Lens.Abstractions;
-using Microsoft.Extensions.Options;
-using Moq;
 
 namespace JwtLens.Tests;
 
@@ -21,17 +17,15 @@ public sealed class JwtLensDelegatingHandlerTests
         }
     }
 
-    private static (JwtLensDelegatingHandler handler, InMemoryJwtEventStore store) CreateHandler(JwtLensOptions? options = null)
+    private static (JwtLensDelegatingHandler handler, InMemoryJwtEventStore store) CreateHandler(
+        JwtLensOptions? options = null,
+        string environmentName = "Development")
     {
         options ??= new JwtLensOptions();
-        var monitor = new Mock<IOptionsMonitor<JwtLensOptions>>();
-        monitor.Setup(m => m.CurrentValue).Returns(options);
+        var store = new InMemoryJwtEventStore(TestServices.Monitor(options));
+        var capture = TestServices.CaptureService(options, environmentName, store);
 
-        var store = new InMemoryJwtEventStore(monitor.Object);
-        var diffTracker = new ClaimDiffTracker();
-        var redactor = new DefaultRedactor(options.SensitiveClaimNames);
-
-        var handler = new JwtLensDelegatingHandler(store, monitor.Object, diffTracker, redactor)
+        var handler = new JwtLensDelegatingHandler(capture)
         {
             InnerHandler = new FakeInnerHandler()
         };
@@ -137,6 +131,39 @@ public sealed class JwtLensDelegatingHandlerTests
 
         var captured = store.GetAll()[0];
         Assert.Equal("[REDACTED]", captured.Payload["email"]);
-        Assert.Equal("user123", captured.Payload["sub"]);
+        Assert.StartsWith("sub_", captured.Payload["sub"]);
+        Assert.Equal(captured.Subject, captured.Payload["sub"]);
+    }
+
+    [Fact]
+    public async Task SendAsync_InProductionByDefault_DoesNotCapture()
+    {
+        var (handler, store) = CreateHandler(environmentName: "Production");
+        var client = new HttpClient(handler);
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/data");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestJwtHelper.CreateToken());
+
+        await client.SendAsync(request);
+
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task SendAsync_RedactsSensitiveQueryValuesAndUserInfo()
+    {
+        var (handler, store) = CreateHandler();
+        var client = new HttpClient(handler);
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "https://user:pass@api.example.com/data?access_token=abc&page=2");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestJwtHelper.CreateToken());
+
+        await client.SendAsync(request);
+
+        var uri = store.GetAll()[0].RequestUri!;
+        Assert.DoesNotContain("abc", uri);
+        Assert.DoesNotContain("pass", uri);
+        Assert.Contains("access_token=[REDACTED]", uri);
+        Assert.Contains("page=2", uri);
     }
 }

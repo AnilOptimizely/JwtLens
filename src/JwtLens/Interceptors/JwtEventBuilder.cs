@@ -1,13 +1,15 @@
 using JwtLens.Analysis;
 using JwtLens.Configuration;
 using JwtLens.Models;
+using JwtLens.Redaction;
 using Lens.Abstractions;
 
 namespace JwtLens.Interceptors;
 
 /// <summary>
 /// Builds <see cref="CapturedJwt"/> instances from raw JWT tokens.
-/// Shared logic between middleware and delegating handler.
+/// Shared logic between middleware, delegating handler, and the JwtBearer rejection hook.
+/// The raw token is used only transiently here and is never stored.
 /// </summary>
 internal static class JwtEventBuilder
 {
@@ -21,8 +23,10 @@ internal static class JwtEventBuilder
         string? httpMethod,
         JwtLensOptions options,
         ClaimDiffTracker diffTracker,
-        IRedactor redactor)
+        IRedactor redactor,
+        JwtRejection? rejection = null)
     {
+        var safeUri = UriRedactor.Redact(requestUri, options.SensitiveQueryKeys);
         var decodeResult = JwtDecoder.Decode(rawToken);
 
         if (!decodeResult.Success)
@@ -30,10 +34,11 @@ internal static class JwtEventBuilder
             return new CapturedJwt
             {
                 Direction = direction,
-                RequestUri = requestUri,
+                RequestUri = safeUri,
                 HttpMethod = httpMethod,
                 DecodedSuccessfully = false,
-                DecodeError = decodeResult.Error
+                DecodeError = decodeResult.Error,
+                Rejection = rejection
             };
         }
 
@@ -43,9 +48,10 @@ internal static class JwtEventBuilder
             ? AlgorithmAnalyzer.Analyze(decodeResult.Algorithm, options.WeakAlgorithms)
             : [];
 
-        decodeResult.Payload.TryGetValue("sub", out var subject);
+        decodeResult.Payload.TryGetValue("sub", out var rawSubject);
+        var subject = TokenProtector.ProtectSubject(rawSubject);
 
-        var redactedPayload = RedactPayload(decodeResult.Payload, options.SensitiveClaimNames, redactor);
+        var redactedPayload = RedactPayload(decodeResult.Payload, subject, options.SensitiveClaimNames, redactor);
 
         var claimDiffs = options.TrackClaimDiffs
             ? diffTracker.TrackAndDiff(subject, redactedPayload)
@@ -54,9 +60,9 @@ internal static class JwtEventBuilder
         return new CapturedJwt
         {
             Direction = direction,
-            RequestUri = requestUri,
+            RequestUri = safeUri,
             HttpMethod = httpMethod,
-            RawToken = TruncateToken(rawToken),
+            SignatureHash = decodeResult.HasSignature ? TokenProtector.HashSignature(rawToken) : null,
             Header = decodeResult.Header,
             Payload = redactedPayload,
             HasSignature = decodeResult.HasSignature,
@@ -69,12 +75,14 @@ internal static class JwtEventBuilder
             TimeToExpiry = expiryResult.HasExpiry ? expiryResult.TimeToExpiry : null,
             AlgorithmWarnings = algorithmWarnings,
             ClaimDiffs = claimDiffs,
-            DecodedSuccessfully = true
+            DecodedSuccessfully = true,
+            Rejection = rejection
         };
     }
 
     private static Dictionary<string, string> RedactPayload(
         Dictionary<string, string> payload,
+        string? protectedSubject,
         HashSet<string> sensitiveClaimNames,
         IRedactor redactor)
     {
@@ -82,7 +90,11 @@ internal static class JwtEventBuilder
 
         foreach (var (key, value) in payload)
         {
-            if (sensitiveClaimNames.Contains(key) || redactor.IsSensitive(key))
+            if (key == "sub")
+            {
+                result[key] = protectedSubject ?? string.Empty;
+            }
+            else if (sensitiveClaimNames.Contains(key) || redactor.IsSensitive(key))
             {
                 result[key] = redactor.Redact(value);
             }
@@ -93,11 +105,5 @@ internal static class JwtEventBuilder
         }
 
         return result;
-    }
-
-    private static string TruncateToken(string token)
-    {
-        const int maxLength = 500;
-        return token.Length <= maxLength ? token : token[..maxLength] + "...";
     }
 }
